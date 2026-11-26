@@ -26,6 +26,19 @@ namespace Unity.LEGO.Behaviours
         [SerializeField]
         protected Color m_FlashColour = Color.white;
 
+        [SerializeField, HideInInspector]
+        protected bool m_Hidden;
+
+        /// <summary>
+        /// Whether the behaviour brick is invisible when playing the game.
+        /// The brick is always visible in the Scene view.
+        /// </summary>
+        public bool Hidden
+        {
+            get { return m_Hidden; }
+            set { m_Hidden = value; }
+        }
+
         [SerializeField]
         protected Brick m_Brick;
         [SerializeField]
@@ -250,6 +263,19 @@ namespace Unity.LEGO.Behaviours
                         if (partRenderer.transform.parent && partRenderer.transform.parent.name == "DecorationSurfaces")
                         {
                             m_DecorationSurfaceMaterials.Add(partRenderer.material);
+                        }
+                    }
+                }
+
+                // Hide the behaviour brick in game mode.
+                if (m_Hidden)
+                {
+                    foreach(var part in m_Brick.parts)
+                    {
+                        var partRenderers = part.GetComponentsInChildren<MeshRenderer>(true);
+                        foreach (var partRenderer in partRenderers)
+                        {
+                            partRenderer.enabled = false;
                         }
                     }
                 }

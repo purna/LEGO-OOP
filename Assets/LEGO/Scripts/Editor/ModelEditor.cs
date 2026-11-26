@@ -71,11 +71,24 @@ namespace Unity.LEGO.EditorExt
             {
                 if (editorAndNameAndTexture.Item1.serializedObject.targetObject != null)
                 {
+                    var behaviour = (LEGOBehaviour)editorAndNameAndTexture.Item1.target;
+
                     EditorGUILayout.BeginHorizontal();
                     GUILayout.Label(editorAndNameAndTexture.Item3, s_ImageStyle);
                     GUILayout.Label(editorAndNameAndTexture.Item2, s_LabelStyle);
+                    var hideContent = new GUIContent(behaviour.Hidden ? "Show" : "Hide", "Hide this behaviour brick when playing the game.\nThe brick is always visible in the Scene view.");
+                    if (GUILayout.Button(hideContent, GUILayout.Width(48), GUILayout.Height(48)))
+                    {
+                        Undo.RecordObject(behaviour, "Toggle Hidden LEGO Behaviour");
+                        behaviour.Hidden = !behaviour.Hidden;
+                        EditorUtility.SetDirty(behaviour);
+                    }
                     EditorGUILayout.EndHorizontal();
-                    editorAndNameAndTexture.Item1.OnInspectorGUI();
+
+                    if (!behaviour.Hidden)
+                    {
+                        editorAndNameAndTexture.Item1.OnInspectorGUI();
+                    }
                 }
             }
 

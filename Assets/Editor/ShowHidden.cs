@@ -7,6 +7,7 @@ public static class ShowHidden
     const string k_menu = "LEGO Tools/Show Hidden Objects";
     static readonly Dictionary<Object, HideFlags> s_OriginalFlags = new Dictionary<Object, HideFlags>();
     static bool s_Showing;
+
     [MenuItem(k_menu)] static void ToggleShowHidden()
     {
         s_Showing = !s_Showing;

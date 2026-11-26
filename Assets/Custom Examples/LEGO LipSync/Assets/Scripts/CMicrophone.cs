@@ -5,6 +5,35 @@ using UnityEngine.Audio;
 using System.IO;
 using System;
 
+#if !ENABLE_MICROPHONE && (!UNITY_WEBGL || UNITY_EDITOR)
+// Unity only exposes the UnityEngine.Microphone API on platforms whose build defines include
+// ENABLE_MICROPHONE (standalone/mobile editor, Android, iOS, ...). On targets that do not
+// (for example WebGL) the type does not exist at all, so every call below fails with
+// CS0103: The name 'Microphone' does not exist in the current context.
+// Every Microphone call site is guarded with "#if !UNITY_WEBGL || UNITY_EDITOR", so a WebGL
+// player build never compiles them. This stand-in only covers the remaining case: the Editor
+// compiling with the WebGL build target active, where UNITY_EDITOR is defined but the WebGL
+// platform define set may not include ENABLE_MICROPHONE. It keeps that compile green and makes
+// the feature a no-op there.
+static class Microphone
+{
+    public static readonly string[] devices = new string[ 0 ];
+
+    public static bool IsRecording( string deviceName ) { return false; }
+
+    // Returns a positive position so waiting loops ( WaitForMicrophone ) terminate immediately.
+    public static int GetPosition( string deviceName ) { return 1; }
+
+    public static AudioClip Start( string deviceName, bool loop, int lengthSec, int frequency )
+    {
+        Debug.LogWarning( "CMicrophone: microphone capture is not supported on this platform." );
+        return null;
+    }
+
+    public static void End( string deviceName ) { }
+}
+#endif
+
 //====================================================================================================
 //          CMicrophone
 //====================================================================================================
@@ -44,6 +73,7 @@ public class CMicrophone : MonoBehaviour
 //================================================================================================
 //  Init
 //================================================================================================
+#if !UNITY_WEBGL || UNITY_EDITOR
     private void Awake()
     {
         // List Input devices in Editor
@@ -51,12 +81,14 @@ public class CMicrophone : MonoBehaviour
         // Initialise Input device by Index ( m_iMicSourceIndex )
         InitialiseMicrophoneInput();
     }
+#endif
     public void InitialiseMicrophoneInput() // First Init for Microphone Input and AudioSource ( This should be called first before using )
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         m_iFrequency = ( int )m_EAudioFrequency;
         // Creates Microphone Input of index ( m_iMicSourceIndex ) assigned in Editor and creates a new AudioSource
-        if( m_AudioSource == null ){ InitialiseNativeAudio( Microphone.devices[ m_iMicSourceIndex ], m_bAudioLoop, m_iClipLengthInSeconds, m_iFrequency, m_fPlaybackDelay ); }
-
+        if( m_AudioSource == null && TryGetInputDevice( out string sInputDevice ) ){ InitialiseNativeAudio( sInputDevice, m_bAudioLoop, m_iClipLengthInSeconds, m_iFrequency, m_fPlaybackDelay ); }
+#endif
         // Assigns CMouthAnalyzer so we can pass the Spectrum Data over.
         if( m_CMouthAnalyzer == null ){ m_CMouthAnalyzer = gameObject.GetComponent< CMouthAnalyzer >(); }
     }
@@ -78,11 +110,13 @@ public class CMicrophone : MonoBehaviour
 //================================================================================================
     public  void    LookUpMicrophoneDevices()                                   // This is for Debugging, finding out the Input Device name and Index
     {   // Generate List of Input Devices ( Only shows on runtime in Editor )
+#if !UNITY_WEBGL || UNITY_EDITOR
         m_sMicSourceName = new string[ Microphone.devices.Length ];
         for( int i = 0; i < Microphone.devices.Length; ++i )
         {
             m_sMicSourceName[ i ] = Microphone.devices[ i ];
         }
+#endif
     }
     public  AudioSource    CreateNewNativeSource( bool bLoop )      // Creates a new Unity AudioSource as a new GameObject as a child of this script
     {
@@ -106,15 +140,22 @@ public class CMicrophone : MonoBehaviour
     }
     private IEnumerator    WaitForMicrophone()  //   Required to get low-latency playback as much as possible.
     {
-        float mTimer = 0;
-        while( !( Microphone.GetPosition( null ) > 0 ) && mTimer < 1000 )
+#if !UNITY_WEBGL || UNITY_EDITOR
+        // Yield each frame until the input device starts producing samples. mTimer is only a safety
+        // cap so a silent or disabled device cannot block the coroutine indefinitely.
+        float mTimer = 0.0f;
+        while( Microphone.GetPosition( m_sSelectedMicSource ) <= 0 && mTimer < 5.0f )
         {
             mTimer += Time.deltaTime;
+            yield return null;
         }
-        yield return null;
+#else
+        yield break;
+#endif
     }
     public  void    InitialiseNativeAudioPlayback( AudioSource mAS, string sInputSource, int iLengthSec, int iFrequency, float fDelay )     // Initisalise Unity's Microphone Input and set it for Playback
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         // Update variables to current Input Device before Initialisation
         if( m_sSelectedMicSource != sInputSource ){ m_sSelectedMicSource = sInputSource; }
         if( m_iClipLengthInSeconds != iLengthSec ){ m_iClipLengthInSeconds = iLengthSec; }
@@ -131,6 +172,7 @@ public class CMicrophone : MonoBehaviour
         // Play Microphone clip
         //mAS.PlayScheduled( AudioSettings.dspTime + fDelay );
         mAS.Play();
+#endif
     }
     private void    InitialiseNativeAudio( string sInputSource, bool bLoop, int iLengthSec, int iFrequency, float fDelay )      // Initialises new Unity AudioSource and Microphone Input
     {   // If AudioSource is already assigned destroy it.
@@ -144,6 +186,7 @@ public class CMicrophone : MonoBehaviour
     }
     public  void    ChangeInputSource( string sInputSource, bool bLoop, int iLengthSec, int iFrequency, float fDelay )          // For changing Input Device
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         // Stop the current Microphone Input Device
         Microphone.End( m_sSelectedMicSource );
         // If AudioSource is already assigned destroy it.
@@ -154,17 +197,37 @@ public class CMicrophone : MonoBehaviour
         InitialiseNativeAudioPlayback( m_AudioSource, sInputSource, iLengthSec, iFrequency, fDelay );
         // Initialise AudioSource muted or not.
         m_AudioSource.mute = m_InitAsMute;
+#endif
     }
     public  void    DestroyInputSource()
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         // Stop the current Microphone Input Device
         Microphone.End( m_sSelectedMicSource );
+#endif
         // If AudioSource is already assigned destroy it.
         if( m_AudioSource != null ){ Destroy( m_AudioSource.gameObject ); }
     }
     public  void    Reinitialise()
     {
-        ChangeInputSource( Microphone.devices[ m_iMicSourceIndex ], m_bAudioLoop, m_iClipLengthInSeconds, m_iFrequency, m_fPlaybackDelay );
+#if !UNITY_WEBGL || UNITY_EDITOR
+        if( TryGetInputDevice( out string sInputDevice ) ){ ChangeInputSource( sInputDevice, m_bAudioLoop, m_iClipLengthInSeconds, m_iFrequency, m_fPlaybackDelay ); }
+#endif
+    }
+    // Returns the selected input device name, or false when no device is available ( e.g. unpicked
+    // platform/kiosk hardware where Microphone.devices is empty ).
+    private bool    TryGetInputDevice( out string sInputDevice )
+    {
+        sInputDevice = null;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        string[] sDevices = Microphone.devices;
+        if( sDevices == null || sDevices.Length == 0 ){ Debug.LogWarning( "CMicrophone: no microphone input device found." ); return false; }
+        if( m_iMicSourceIndex < 0 || m_iMicSourceIndex >= sDevices.Length ){ m_iMicSourceIndex = 0; }
+        sInputDevice = sDevices[ m_iMicSourceIndex ];
+        return true;
+#else
+        return false;
+#endif
     }
     //================================================================================================
     //  UPDATE
@@ -212,29 +275,28 @@ public class CMicrophone : MonoBehaviour
 
 
 
-    private void Start()
-    {
-        // Initialize as before
-        LookUpMicrophoneDevices();
-        InitialiseMicrophoneInput();
-    }
 
     public void StartRecording()
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
+        if( m_AudioSource == null ){ Debug.LogWarning( "CMicrophone: cannot record, no microphone AudioSource is initialised." ); return; }
         isRecording = true;
         m_AudioSource.clip = Microphone.Start(m_sSelectedMicSource, m_bAudioLoop, m_iClipLengthInSeconds, m_iFrequency);
         StartCoroutine(WaitForMicrophone());
         m_AudioSource.Play();
+#endif
     }
 
     public void StopRecordingAndSave()
     {
+#if !UNITY_WEBGL || UNITY_EDITOR
         if (isRecording)
         {
             isRecording = false;
             Microphone.End(m_sSelectedMicSource);
-            SaveRecording(m_AudioSource.clip, "Recording.wav");
+            if( m_AudioSource != null && m_AudioSource.clip != null ){ SaveRecording(m_AudioSource.clip, "Recording.wav"); }
         }
+#endif
     }
 
     private void SaveRecording(AudioClip clip, string filename)

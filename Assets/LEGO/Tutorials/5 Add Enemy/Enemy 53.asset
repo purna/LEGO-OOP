@@ -32,7 +32,7 @@ MonoBehaviour:
       m_ComponentIndex: 0
       m_AssetObject: {fileID: 0}
       m_Prefab: {fileID: 0}
-    m_FutureObjectReference: {fileID: -4550398627731558843, guid: 88004f1f14bb24909badf1475a7a37ce,
+    m_FutureObjectReference: {fileID: 1299283094207979911, guid: 88004f1f14bb24909badf1475a7a37ce,
       type: 2}
 --- !u!114 &-2576217429974374136
 MonoBehaviour:
@@ -66,7 +66,7 @@ MonoBehaviour:
       m_ComponentIndex: 0
       m_AssetObject: {fileID: 0}
       m_Prefab: {fileID: 0}
-    m_FutureObjectReference: {fileID: -4550398627731558843, guid: 88004f1f14bb24909badf1475a7a37ce,
+    m_FutureObjectReference: {fileID: 1299283094207979911, guid: 88004f1f14bb24909badf1475a7a37ce,
       type: 2}
 --- !u!114 &11400000
 MonoBehaviour:
